@@ -1,0 +1,40 @@
+---
+// docs.schematize.org — página única que renderiza a OpenAPI com Redoc (self-hosted).
+// O agent do app consome o contrato cru em /openapi.yaml e /openapi.json.
+---
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>schematize API — docs</title>
+    <meta
+      name="description"
+      content="The schematize platform API: skills upload, versioning and storage; environment replication; the publisher + manual-review workflow; and the admin/backoffice surface. Machine-readable OpenAPI at /openapi.yaml and /openapi.json."
+    />
+    <link rel="canonical" href="https://docs.schematize.org/" />
+    <link rel="alternate" type="application/yaml" href="/openapi.yaml" title="OpenAPI (YAML)" />
+    <link rel="alternate" type="application/json" href="/openapi.json" title="OpenAPI (JSON)" />
+    <style>
+      body { margin: 0; padding: 0; font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif; }
+      .topbar { position: sticky; top: 0; z-index: 20; display: flex; align-items: center; gap: 1rem; padding: 0.7rem 1.2rem; background: #0b0d12; color: #e8ecf4; border-bottom: 1px solid rgba(255,255,255,0.08); font-size: 0.9rem; }
+      .topbar b { font-weight: 600; }
+      .topbar .sp { margin-left: auto; display: flex; gap: 1rem; }
+      .topbar a { color: #93a8ff; text-decoration: none; }
+      .topbar a:hover { text-decoration: underline; }
+    </style>
+  </head>
+  <body>
+    <div class="topbar">
+      <b>schematize API</b>
+      <span style="opacity:.6">docs.schematize.org</span>
+      <span class="sp">
+        <a href="/openapi.yaml">openapi.yaml</a>
+        <a href="/openapi.json">openapi.json</a>
+        <a href="https://schematize.org">schematize.org</a>
+      </span>
+    </div>
+    <redoc spec-url="/openapi.yaml" hide-download-button="false"></redoc>
+    <script is:inline src="/redoc.standalone.js"></script>
+  </body>
+</html>
