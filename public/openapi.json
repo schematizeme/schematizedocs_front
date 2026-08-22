@@ -1201,13 +1201,13 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "array",
-                  "items": {
-                    "$ref": "#/components/schemas/AdminUser"
-                  }
+                  "$ref": "#/components/schemas/AdminUserPage"
                 }
               }
             }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
           },
           "403": {
             "$ref": "#/components/responses/Forbidden"
@@ -1287,7 +1287,19 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AdminUser"
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "string",
+                      "example": "suspended"
+                    },
+                    "sessions_revoked": {
+                      "type": "integer"
+                    }
+                  }
                 }
               }
             }
@@ -1330,7 +1342,16 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AdminUser"
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "string",
+                      "example": "active"
+                    }
+                  }
                 }
               }
             }
@@ -2642,9 +2663,30 @@
           }
         }
       },
+      "AdminUserPage": {
+        "type": "object",
+        "description": "A page of user accounts from the IdP admin list.",
+        "properties": {
+          "data": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AdminUser"
+            }
+          },
+          "limit": {
+            "type": "integer"
+          },
+          "offset": {
+            "type": "integer"
+          },
+          "total": {
+            "type": "integer"
+          }
+        }
+      },
       "AdminUser": {
         "type": "object",
-        "description": "A user account as seen by the IdP admin console.",
+        "description": "A user account as seen by the IdP admin console (detail adds identifiers + factors).",
         "properties": {
           "id": {
             "type": "string",
@@ -2659,14 +2701,42 @@
             "description": "Primary verified e-mail",
             "if any": null
           },
-          "factors": {
+          "factor_count": {
             "type": "integer",
-            "description": "Count of enrolled auth factors"
+            "description": "Count of active auth factors"
           },
           "created_at": {
             "type": "integer",
             "format": "int64",
             "description": "Epoch seconds"
+          },
+          "identifiers": {
+            "type": "array",
+            "description": "Only present on the {id} detail.",
+            "items": {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "type": "string"
+                },
+                "value": {
+                  "type": "string"
+                },
+                "verified": {
+                  "type": "boolean"
+                },
+                "is_primary": {
+                  "type": "boolean"
+                }
+              }
+            }
+          },
+          "factors": {
+            "type": "array",
+            "description": "Only present on the {id} detail — active factor kinds.",
+            "items": {
+              "type": "string"
+            }
           }
         }
       },
