@@ -51,7 +51,7 @@
     },
     {
       "name": "Admin · Users",
-      "description": "Backoffice — user administration (admin only)."
+      "description": "Backoffice — user administration (admin only). Account list/get/suspend/reactivate live on the IdP (auth.schematize.org, see each path's `servers`); marketplace ROLE grant/revoke lives on this API."
     },
     {
       "name": "Admin · Publisher Requests",
@@ -1150,19 +1150,19 @@
       }
     },
     "/admin/users": {
+      "servers": [
+        {
+          "url": "https://auth.schematize.org",
+          "description": "IdP (identity provider)"
+        }
+      ],
       "get": {
         "tags": [
           "Admin · Users"
         ],
-        "summary": "List users",
+        "summary": "List user accounts (IdP)",
+        "description": "Deny-by-default; requires an IdP admin (AUTH_ADMIN_SUBS).",
         "parameters": [
-          {
-            "name": "role",
-            "in": "query",
-            "schema": {
-              "$ref": "#/components/schemas/Role"
-            }
-          },
           {
             "name": "status",
             "in": "query",
@@ -1175,13 +1175,24 @@
             "in": "query",
             "schema": {
               "type": "string"
+            },
+            "description": "Match by e-mail or ID"
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "default": 50
             }
           },
           {
-            "$ref": "#/components/parameters/Page"
-          },
-          {
-            "$ref": "#/components/parameters/Limit"
+            "name": "offset",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "default": 0
+            }
           }
         ],
         "responses": {
@@ -1190,7 +1201,10 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/UserPage"
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/AdminUser"
+                  }
                 }
               }
             }
@@ -1202,6 +1216,12 @@
       }
     },
     "/admin/users/{sub}": {
+      "servers": [
+        {
+          "url": "https://auth.schematize.org",
+          "description": "IdP (identity provider)"
+        }
+      ],
       "parameters": [
         {
           "name": "sub",
@@ -1217,14 +1237,14 @@
         "tags": [
           "Admin · Users"
         ],
-        "summary": "Get a user",
+        "summary": "Get a user account (IdP)",
         "responses": {
           "200": {
             "description": "OK",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/User"
+                  "$ref": "#/components/schemas/AdminUser"
                 }
               }
             }
@@ -1236,35 +1256,90 @@
             "$ref": "#/components/responses/NotFound"
           }
         }
-      },
-      "patch": {
+      }
+    },
+    "/admin/users/{sub}/suspend": {
+      "servers": [
+        {
+          "url": "https://auth.schematize.org",
+          "description": "IdP (identity provider)"
+        }
+      ],
+      "parameters": [
+        {
+          "name": "sub",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "post": {
         "tags": [
           "Admin · Users"
         ],
-        "summary": "Update a user (status / roles)",
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/AdminUserUpdate"
-              }
-            }
-          }
-        },
+        "summary": "Suspend a user (IdP)",
+        "description": "Sets status=suspended, revokes live sessions/refresh tokens, and blocks login.",
         "responses": {
           "200": {
             "description": "OK",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/User"
+                  "$ref": "#/components/schemas/AdminUser"
                 }
               }
             }
           },
           "403": {
             "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        }
+      }
+    },
+    "/admin/users/{sub}/reactivate": {
+      "servers": [
+        {
+          "url": "https://auth.schematize.org",
+          "description": "IdP (identity provider)"
+        }
+      ],
+      "parameters": [
+        {
+          "name": "sub",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "post": {
+        "tags": [
+          "Admin · Users"
+        ],
+        "summary": "Reactivate a suspended user (IdP)",
+        "description": "Sets status=active. Does not resurrect previously revoked sessions.",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminUser"
+                }
+              }
+            }
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
           }
         }
       }
@@ -2567,69 +2642,31 @@
           }
         }
       },
-      "User": {
+      "AdminUser": {
         "type": "object",
+        "description": "A user account as seen by the IdP admin console.",
         "properties": {
-          "sub": {
-            "type": "string"
-          },
-          "handle": {
+          "id": {
             "type": "string",
-            "nullable": true
-          },
-          "display_name": {
-            "type": "string",
-            "nullable": true
-          },
-          "roles": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/Role"
-            }
+            "description": "Opaque identity (ULID)"
           },
           "status": {
             "$ref": "#/components/schemas/UserStatus"
           },
-          "skills_count": {
-            "type": "integer"
+          "email": {
+            "type": "string",
+            "nullable": true,
+            "description": "Primary verified e-mail",
+            "if any": null
+          },
+          "factors": {
+            "type": "integer",
+            "description": "Count of enrolled auth factors"
           },
           "created_at": {
-            "type": "string",
-            "format": "date-time"
-          }
-        }
-      },
-      "UserPage": {
-        "type": "object",
-        "properties": {
-          "items": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/User"
-            }
-          },
-          "page": {
-            "type": "integer"
-          },
-          "limit": {
-            "type": "integer"
-          },
-          "total": {
-            "type": "integer"
-          }
-        }
-      },
-      "AdminUserUpdate": {
-        "type": "object",
-        "properties": {
-          "status": {
-            "$ref": "#/components/schemas/UserStatus"
-          },
-          "roles": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/Role"
-            }
+            "type": "integer",
+            "format": "int64",
+            "description": "Epoch seconds"
           }
         }
       },
@@ -2660,13 +2697,15 @@
             "nullable": true
           },
           "published_at": {
-            "type": "string",
-            "format": "date-time",
-            "nullable": true
+            "type": "integer",
+            "format": "int64",
+            "nullable": true,
+            "description": "Epoch seconds; set when first published"
           },
           "updated_at": {
-            "type": "string",
-            "format": "date-time"
+            "type": "integer",
+            "format": "int64",
+            "description": "Epoch seconds"
           }
         }
       },
@@ -2682,13 +2721,23 @@
             "$ref": "#/components/schemas/Site"
           },
           "slug": {
-            "type": "string"
+            "type": "string",
+            "description": "[a-z0-9-], traversal-safe"
           },
           "title": {
+            "type": "string",
+            "maxLength": 200
+          },
+          "version": {
             "type": "string"
           },
+          "url": {
+            "type": "string",
+            "description": "http(s) URL, ≤500 chars"
+          },
           "status": {
-            "$ref": "#/components/schemas/PublicationStatus"
+            "$ref": "#/components/schemas/PublicationStatus",
+            "description": "Defaults to draft when omitted"
           }
         }
       },
@@ -2696,12 +2745,16 @@
         "type": "object",
         "properties": {
           "title": {
-            "type": "string"
+            "type": "string",
+            "maxLength": 200
           },
           "status": {
             "$ref": "#/components/schemas/PublicationStatus"
           },
           "version": {
+            "type": "string"
+          },
+          "url": {
             "type": "string"
           }
         }

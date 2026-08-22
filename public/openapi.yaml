@@ -76,7 +76,10 @@ tags:
   - name: Social
     description: Ratings, reviews, comments, profiles, follows, feed, notifications.
   - name: Admin · Users
-    description: Backoffice — user administration (admin only).
+    description: >-
+      Backoffice — user administration (admin only). Account list/get/suspend/reactivate
+      live on the IdP (auth.schematize.org, see each path's `servers`); marketplace ROLE
+      grant/revoke lives on this API.
   - name: Admin · Publisher Requests
     description: Backoffice — approve/reject publisher accounts (admin only).
   - name: Admin · Review Queue
@@ -395,35 +398,55 @@ paths:
       requestBody: { required: true, content: { application/json: { schema: { $ref: "#/components/schemas/ReportInput" } } } }
       responses: { "201": { description: Filed }, "401": { $ref: "#/components/responses/Unauthorized" } }
 
+  # NOTA: contas de usuário vivem no IdP da casa (auth.schematize.org), não na API
+  # do marketplace — por isso estes caminhos têm `servers` próprio. Já a concessão de
+  # PAPÉIS do marketplace (publisher/admin) é da API (abaixo, sem override de server).
   /admin/users:
+    servers: [ { url: https://auth.schematize.org, description: IdP (identity provider) } ]
     get:
       tags: [Admin · Users]
-      summary: List users
+      summary: List user accounts (IdP)
+      description: Deny-by-default; requires an IdP admin (AUTH_ADMIN_SUBS).
       parameters:
-        - { name: role, in: query, schema: { $ref: "#/components/schemas/Role" } }
         - { name: status, in: query, schema: { $ref: "#/components/schemas/UserStatus" } }
-        - { name: q, in: query, schema: { type: string } }
-        - $ref: "#/components/parameters/Page"
-        - $ref: "#/components/parameters/Limit"
+        - { name: q, in: query, schema: { type: string }, description: Match by e-mail or ID }
+        - { name: limit, in: query, schema: { type: integer, default: 50 } }
+        - { name: offset, in: query, schema: { type: integer, default: 0 } }
       responses:
-        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/UserPage" } } } }
+        "200": { description: OK, content: { application/json: { schema: { type: array, items: { $ref: "#/components/schemas/AdminUser" } } } } }
         "403": { $ref: "#/components/responses/Forbidden" }
   /admin/users/{sub}:
+    servers: [ { url: https://auth.schematize.org, description: IdP (identity provider) } ]
     parameters: [ { name: sub, in: path, required: true, schema: { type: string }, description: The user's opaque identity (ULID) } ]
     get:
       tags: [Admin · Users]
-      summary: Get a user
+      summary: Get a user account (IdP)
       responses:
-        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/User" } } } }
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/AdminUser" } } } }
         "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/NotFound" }
-    patch:
+  /admin/users/{sub}/suspend:
+    servers: [ { url: https://auth.schematize.org, description: IdP (identity provider) } ]
+    parameters: [ { name: sub, in: path, required: true, schema: { type: string } } ]
+    post:
       tags: [Admin · Users]
-      summary: Update a user (status / roles)
-      requestBody: { required: true, content: { application/json: { schema: { $ref: "#/components/schemas/AdminUserUpdate" } } } }
+      summary: Suspend a user (IdP)
+      description: Sets status=suspended, revokes live sessions/refresh tokens, and blocks login.
       responses:
-        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/User" } } } }
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/AdminUser" } } } }
         "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /admin/users/{sub}/reactivate:
+    servers: [ { url: https://auth.schematize.org, description: IdP (identity provider) } ]
+    parameters: [ { name: sub, in: path, required: true, schema: { type: string } } ]
+    post:
+      tags: [Admin · Users]
+      summary: Reactivate a suspended user (IdP)
+      description: Sets status=active. Does not resurrect previously revoked sessions.
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/AdminUser" } } } }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
   /admin/users/{sub}/roles:
     parameters: [ { name: sub, in: path, required: true, schema: { type: string } } ]
     post:
@@ -770,28 +793,15 @@ components:
       properties:
         notes: { type: string }
         reason: { type: string }
-    User:
+    AdminUser:
       type: object
+      description: A user account as seen by the IdP admin console.
       properties:
-        sub: { type: string }
-        handle: { type: string, nullable: true }
-        display_name: { type: string, nullable: true }
-        roles: { type: array, items: { $ref: "#/components/schemas/Role" } }
+        id: { type: string, description: Opaque identity (ULID) }
         status: { $ref: "#/components/schemas/UserStatus" }
-        skills_count: { type: integer }
-        created_at: { type: string, format: date-time }
-    UserPage:
-      type: object
-      properties:
-        items: { type: array, items: { $ref: "#/components/schemas/User" } }
-        page: { type: integer }
-        limit: { type: integer }
-        total: { type: integer }
-    AdminUserUpdate:
-      type: object
-      properties:
-        status: { $ref: "#/components/schemas/UserStatus" }
-        roles: { type: array, items: { $ref: "#/components/schemas/Role" } }
+        email: { type: string, nullable: true, description: Primary verified e-mail, if any }
+        factors: { type: integer, description: Count of enrolled auth factors }
+        created_at: { type: integer, format: int64, description: Epoch seconds }
     Publication:
       type: object
       properties:
@@ -802,22 +812,25 @@ components:
         status: { $ref: "#/components/schemas/PublicationStatus" }
         version: { type: string, nullable: true }
         url: { type: string, nullable: true }
-        published_at: { type: string, format: date-time, nullable: true }
-        updated_at: { type: string, format: date-time }
+        published_at: { type: integer, format: int64, nullable: true, description: Epoch seconds; set when first published }
+        updated_at: { type: integer, format: int64, description: Epoch seconds }
     PublicationCreate:
       type: object
       required: [site, slug, title]
       properties:
         site: { $ref: "#/components/schemas/Site" }
-        slug: { type: string }
-        title: { type: string }
-        status: { $ref: "#/components/schemas/PublicationStatus" }
+        slug: { type: string, description: "[a-z0-9-], traversal-safe" }
+        title: { type: string, maxLength: 200 }
+        version: { type: string }
+        url: { type: string, description: "http(s) URL, ≤500 chars" }
+        status: { $ref: "#/components/schemas/PublicationStatus", description: "Defaults to draft when omitted" }
     PublicationUpdate:
       type: object
       properties:
-        title: { type: string }
+        title: { type: string, maxLength: 200 }
         status: { $ref: "#/components/schemas/PublicationStatus" }
         version: { type: string }
+        url: { type: string }
     AuditEntry:
       type: object
       properties:
