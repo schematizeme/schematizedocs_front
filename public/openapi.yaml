@@ -153,6 +153,19 @@ paths:
         - { name: version, in: query, schema: { type: string }, description: SemVer; defaults to latest }
       responses:
         "302": { description: Redirect to the versioned package (`.zip`) }
+        "200": { description: For user-published skills, a JSON with the `package` stream URL (from storage) instead of a GitHub redirect }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /skills/{slug}/versions/{version}/package:
+    get:
+      tags: [Catalog]
+      summary: Stream a published user skill's package (.zip)
+      description: Public binary download of a **published** version's package from storage — used by skills uploaded to the platform (catalog/house skills download from GitHub instead). Only `published` versions are served.
+      security: []
+      parameters:
+        - { $ref: "#/components/parameters/Slug" }
+        - { $ref: "#/components/parameters/Version" }
+      responses:
+        "200": { description: The `.zip` package, content: { application/zip: { schema: { type: string, format: binary } } } }
         "404": { $ref: "#/components/responses/NotFound" }
   /versions:
     get:
@@ -410,6 +423,25 @@ paths:
       requestBody: { required: true, content: { application/json: { schema: { $ref: "#/components/schemas/AdminUserUpdate" } } } }
       responses:
         "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/User" } } } }
+        "403": { $ref: "#/components/responses/Forbidden" }
+  /admin/users/{sub}/roles:
+    parameters: [ { name: sub, in: path, required: true, schema: { type: string } } ]
+    post:
+      tags: [Admin · Users]
+      summary: Grant a role (publisher/admin) to a user
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [role], properties: { role: { $ref: "#/components/schemas/Role" } } } } } }
+      responses:
+        "204": { description: Granted }
+        "403": { $ref: "#/components/responses/Forbidden" }
+  /admin/users/{sub}/roles/{role}:
+    parameters:
+      - { name: sub, in: path, required: true, schema: { type: string } }
+      - { name: role, in: path, required: true, schema: { $ref: "#/components/schemas/Role" } }
+    delete:
+      tags: [Admin · Users]
+      summary: Revoke a role from a user
+      responses:
+        "204": { description: Revoked }
         "403": { $ref: "#/components/responses/Forbidden" }
 
   /admin/publisher-requests:
