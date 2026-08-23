@@ -74,6 +74,10 @@
       "description": "Backoffice — track/manage publications on adjacent sites, e.g. blueprint (admin only)."
     },
     {
+      "name": "Admin · Diagnostics",
+      "description": "Triagem de TODOS os diagnósticos (inclusive anônimos) + retenção seletiva (keep)."
+    },
+    {
       "name": "Admin · Audit",
       "description": "Backoffice — the audit log of every admin action and state transition (admin only)."
     }
@@ -1213,6 +1217,165 @@
         }
       }
     },
+    "/me/diagnostics": {
+      "get": {
+        "tags": [
+          "Diagnostics"
+        ],
+        "summary": "List your own diagnostic reports",
+        "description": "Os diagnósticos do PRÓPRIO usuário (Bearer). Sem o `report` (campo grande) — só metadados + `report_bytes`. Filtro `env` (repetível) consulta o JSONB por caminho: `env=hardware.gpu~AMD` (contém), `env=display.WAYLAND_DISPLAY=wayland-0` (igual), `env=hardware.ram_mb<4096` (numérico: `< > <= >=`). Paginação keyset por `cursor`.",
+        "parameters": [
+          {
+            "name": "app",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "cli",
+                "gui",
+                "updater"
+              ]
+            }
+          },
+          {
+            "name": "version",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "os",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "linux",
+                "macos",
+                "windows"
+              ]
+            }
+          },
+          {
+            "name": "machine_id",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "since",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            },
+            "description": "ISO-8601 ou epoch (s)"
+          },
+          {
+            "name": "until",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            },
+            "description": "ISO-8601 ou epoch (s)"
+          },
+          {
+            "name": "env",
+            "in": "query",
+            "style": "form",
+            "explode": true,
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "description": "Filtro(s) env: caminho OP valor (~ = < > <= >=)"
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "default": 50,
+              "maximum": 200
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            },
+            "description": "Cursor opaco da página anterior"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DiagnosticPage"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "422": {
+            "description": "Filtro/cursor inválido",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/me/diagnostics/{id}": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/Id"
+        }
+      ],
+      "get": {
+        "tags": [
+          "Diagnostics"
+        ],
+        "summary": "Get one of your diagnostic reports (with report)",
+        "description": "JSON com o `report` completo; `Accept: text/plain` devolve só o texto cru. 404 se não existe ou não é seu (sem oráculo de enumeração).",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DiagnosticDetail"
+                }
+              },
+              "text/plain": {
+                "schema": {
+                  "type": "string",
+                  "description": "O report cru"
+                },
+                "example": "panic: ..."
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        }
+      }
+    },
     "/admin/users": {
       "servers": [
         {
@@ -2123,6 +2286,265 @@
           }
         }
       }
+    },
+    "/admin/diagnostics": {
+      "get": {
+        "tags": [
+          "Admin · Diagnostics"
+        ],
+        "summary": "Triage ALL diagnostic reports (incl. anonymous)",
+        "description": "O triador vê TUDO — inclusive os ANÔNIMOS (user_id NULL), que são a maioria e não aparecem em `/me/diagnostics`. Mesmos filtros de `/me/diagnostics` (incl. `env` repetível) + escopo: `user_id=<sub>` (de um usuário) ou `anon=true` (só anônimos). Sem o `report`; item traz `user_id`/`anonymous`. require_admin.",
+        "parameters": [
+          {
+            "name": "app",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "cli",
+                "gui",
+                "updater"
+              ]
+            }
+          },
+          {
+            "name": "version",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "os",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "linux",
+                "macos",
+                "windows"
+              ]
+            }
+          },
+          {
+            "name": "machine_id",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "user_id",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            },
+            "description": "Filtra por sub"
+          },
+          {
+            "name": "anon",
+            "in": "query",
+            "schema": {
+              "type": "boolean"
+            },
+            "description": "Só anônimos"
+          },
+          {
+            "name": "since",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            },
+            "description": "ISO-8601 ou epoch"
+          },
+          {
+            "name": "until",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            },
+            "description": "ISO-8601 ou epoch"
+          },
+          {
+            "name": "env",
+            "in": "query",
+            "style": "form",
+            "explode": true,
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "description": "Filtro(s) env: caminho OP valor"
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "default": 50,
+              "maximum": 200
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DiagnosticPage"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "422": {
+            "description": "Filtro/cursor inválido",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/admin/diagnostics/{id}": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/Id"
+        }
+      ],
+      "get": {
+        "tags": [
+          "Admin · Diagnostics"
+        ],
+        "summary": "Get any diagnostic report (with report)",
+        "description": "JSON com o `report`; `Accept: text/plain` devolve o texto cru. 404 se não existe.",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DiagnosticDetail"
+                }
+              },
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        }
+      }
+    },
+    "/admin/diagnostics/{id}/keep": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/Id"
+        }
+      ],
+      "post": {
+        "tags": [
+          "Admin · Diagnostics"
+        ],
+        "summary": "Preserve a report from purge (keep=true)",
+        "description": "Marca `keep=true` — a purga por idade passa a preservá-lo (bug intermitente). Auditado.",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string"
+                    },
+                    "keep": {
+                      "type": "boolean",
+                      "example": true
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        }
+      }
+    },
+    "/admin/diagnostics/{id}/unkeep": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/Id"
+        }
+      ],
+      "post": {
+        "tags": [
+          "Admin · Diagnostics"
+        ],
+        "summary": "Return a report to normal retention (keep=false)",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string"
+                    },
+                    "keep": {
+                      "type": "boolean",
+                      "example": false
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        }
+      }
     }
   },
   "components": {
@@ -2768,6 +3190,11 @@
             "type": "string",
             "description": "Texto OPACO do relatório (≤262144 bytes). Redigido no cliente; nunca logado."
           },
+          "trace_id": {
+            "type": "string",
+            "maxLength": 64,
+            "description": "Correlação OPCIONAL ([A-Za-z0-9-]{1,64}) — liga o report ao trace no Tempo/Grafana."
+          },
           "env": {
             "type": "object",
             "description": "Objeto FILTRÁVEL de ambiente (≤16384 bytes serializados). SO + hardware + display. Campos livres; exemplo abaixo. Fica em coluna JSONB indexada para triagem.",
@@ -2791,6 +3218,99 @@
                 "DISPLAY": ":0"
               }
             }
+          }
+        }
+      },
+      "DiagnosticListItem": {
+        "type": "object",
+        "description": "Item de lista de diagnóstico (SEM o report; com report_bytes).",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "app": {
+            "type": "string"
+          },
+          "version": {
+            "type": "string"
+          },
+          "os": {
+            "type": "string"
+          },
+          "machine_id": {
+            "type": "string"
+          },
+          "report_bytes": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Tamanho do report em bytes"
+          },
+          "env": {
+            "type": "object",
+            "additionalProperties": true,
+            "nullable": true
+          },
+          "trace_id": {
+            "type": "string",
+            "nullable": true
+          },
+          "keep": {
+            "type": "boolean",
+            "description": "Preservado da purga"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "expires_at": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true,
+            "description": "null se keep=true ou purga desligada"
+          },
+          "user_id": {
+            "type": "string",
+            "nullable": true,
+            "description": "só na visão admin; null = anônimo"
+          },
+          "anonymous": {
+            "type": "boolean",
+            "description": "só na visão admin"
+          }
+        }
+      },
+      "DiagnosticDetail": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/DiagnosticListItem"
+          },
+          {
+            "type": "object",
+            "properties": {
+              "report": {
+                "type": "string",
+                "description": "O texto opaco completo"
+              }
+            }
+          }
+        ]
+      },
+      "DiagnosticPage": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DiagnosticListItem"
+            }
+          },
+          "next_cursor": {
+            "type": "string",
+            "nullable": true,
+            "description": "Cursor da próxima página (null no fim)"
+          },
+          "has_more": {
+            "type": "boolean"
           }
         }
       },
