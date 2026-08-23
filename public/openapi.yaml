@@ -65,6 +65,8 @@ security:
 tags:
   - name: System
     description: Health and readiness.
+  - name: Diagnostics
+    description: Ingestão de relatórios de troubleshooting dos apps desktop (auth; dado efêmero).
   - name: Catalog
     description: The public, published skills catalog (read-only, no auth).
   - name: My Skills
@@ -397,6 +399,24 @@ paths:
       summary: Report content
       requestBody: { required: true, content: { application/json: { schema: { $ref: "#/components/schemas/ReportInput" } } } }
       responses: { "201": { description: Filed }, "401": { $ref: "#/components/responses/Unauthorized" } }
+
+  /diagnostics:
+    post:
+      tags: [Diagnostics]
+      summary: Submit a desktop-app diagnostic report
+      description: >-
+        Ingestão de um relatório de troubleshooting dos apps desktop (CLI/GUI/updater).
+        Requer Bearer (o dono é o `sub` do token). O `report` é TEXTO OPACO (≤256 KB, nunca
+        parseado/executado/renderizado nem logado); o `env` é um objeto FILTRÁVEL de
+        SO+hardware+display (≤16 KB serializado). Dado EFÊMERO: purgado após
+        `API_DIAG_RETENTION_DAYS` (default 30). Sob o rate-limit do grupo autenticado.
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/DiagnosticInput" } } }
+      responses:
+        "202": { description: Received, content: { application/json: { schema: { type: object, properties: { status: { type: string, example: received }, id: { type: string, description: ULID do registro } } } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "422": { description: "Input inválido (app/os fora do enum, version/machine_id fora do teto/charset, report vazio ou >256 KB, env não-objeto ou >16 KB)", content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
 
   # NOTA: contas de usuário vivem no IdP da casa (auth.schematize.org), não na API
   # do marketplace — por isso estes caminhos têm `servers` próprio. Já a concessão de
@@ -794,6 +814,25 @@ components:
       properties:
         notes: { type: string }
         reason: { type: string }
+    DiagnosticInput:
+      type: object
+      required: [app, version, os, machine_id, report]
+      properties:
+        app: { type: string, enum: [cli, gui, updater], description: App de origem }
+        version: { type: string, maxLength: 32, description: Versão do app }
+        os: { type: string, enum: [linux, macos, windows] }
+        machine_id: { type: string, maxLength: 64, description: "Identificador estável da máquina — [A-Za-z0-9_-]{1,64}" }
+        report: { type: string, description: "Texto OPACO do relatório (≤262144 bytes). Redigido no cliente; nunca logado." }
+        env:
+          type: object
+          description: >-
+            Objeto FILTRÁVEL de ambiente (≤16384 bytes serializados). SO + hardware + display.
+            Campos livres; exemplo abaixo. Fica em coluna JSONB indexada para triagem.
+          additionalProperties: true
+          example:
+            os: { name: linux, version: "13", kernel: "6.12", arch: x86_64 }
+            hardware: { cpu: "AMD Ryzen 7 5700U", cores: 16, ram_mb: 31478, gpu: "AMD Lucienne" }
+            display: { SLINT_BACKEND: winit, WAYLAND_DISPLAY: "wayland-0", DISPLAY: ":0" }
     AdminUserPage:
       type: object
       description: A page of user accounts from the IdP admin list.
