@@ -1158,8 +1158,14 @@
         "tags": [
           "Diagnostics"
         ],
-        "summary": "Submit a desktop-app diagnostic report",
-        "description": "Ingestão de um relatório de troubleshooting dos apps desktop (CLI/GUI/updater). Requer Bearer (o dono é o `sub` do token). O `report` é TEXTO OPACO (≤256 KB, nunca parseado/executado/renderizado nem logado); o `env` é um objeto FILTRÁVEL de SO+hardware+display (≤16 KB serializado). Dado EFÊMERO: purgado após `API_DIAG_RETENTION_DAYS` (default 30). Sob o rate-limit do grupo autenticado.",
+        "summary": "Submit a desktop-app diagnostic report (public, auth optional)",
+        "description": "Ingestão de um relatório de troubleshooting dos apps desktop (CLI/GUI/updater). PÚBLICO — qualquer um pode reportar erro, inclusive (e principalmente) quem NÃO está logado (updater/auth quebrados, primeiro run): o crash report não depende de login. Se um Bearer válido for enviado, o report é atribuído ao `sub`; sem token, é anônimo (user_id NULL). O `report` é TEXTO OPACO (≤256 KB, nunca parseado/executado/renderizado nem logado); o `env` é um objeto FILTRÁVEL de SO+hardware+display (≤16 KB serializado). Dado EFÊMERO: purgado após `API_DIAG_RETENTION_DAYS` (default 30). Protegido por rate-limit POR IP (anti-spam) e teto de corpo (~512 KB).",
+        "security": [
+          {},
+          {
+            "bearerAuth": []
+          }
+        ],
         "requestBody": {
           "required": true,
           "content": {
@@ -1191,9 +1197,6 @@
               }
             }
           },
-          "401": {
-            "$ref": "#/components/responses/Unauthorized"
-          },
           "422": {
             "description": "Input inválido (app/os fora do enum, version/machine_id fora do teto/charset, report vazio ou >256 KB, env não-objeto ou >16 KB)",
             "content": {
@@ -1203,6 +1206,9 @@
                 }
               }
             }
+          },
+          "429": {
+            "description": "Rate limit por IP excedido"
           }
         }
       }
